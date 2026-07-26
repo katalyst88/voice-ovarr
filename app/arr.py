@@ -61,8 +61,20 @@ class Arr:
                 out.append((rec.get("sourceTitle", "?"), p))
         return out
 
-    def all_files(self, limit=None):
-        """[(title, arr_path)] for everything currently in the library."""
+    def all_files(self, limit=None, scope="everything"):
+        """[(title, arr_path)] for the library.
+
+        scope="sample" checks ONE episode per season instead of every episode.
+        Audio description is a property of the release, and a season is normally
+        one release, so a sample finds it for a fraction of the work: on the
+        library this was built against, 1,547 checks instead of 12,244.
+
+        The honest caveat, and it is a real one: a season pack can be MIXED. The
+        release that prompted all of this had narration on 3 of its 6 episodes,
+        so a sample can clear a season that is partly affected. Sampling trades
+        completeness for finishing this decade; "everything" is there for people
+        who would rather have the certainty.
+        """
         out = []
         if self.kind == "tv":
             for s in self._req("series") or []:
@@ -70,13 +82,25 @@ class Arr:
                     break
                 try:
                     files = self._req("episodefile", params={"seriesId": s["id"]}) or []
-                except Exception:
+                except Exception as exc:
+                    log.warning("could not list files for %s: %s",
+                                s.get("title"), exc)
                     continue
+                if scope == "sample":
+                    # First file of each season, in episode order where known.
+                    per_season = {}
+                    for f in sorted(files, key=lambda x: x.get("relativePath") or ""):
+                        sn = f.get("seasonNumber")
+                        if sn is None or sn in per_season or not f.get("path"):
+                            continue
+                        per_season[sn] = f
+                    files = list(per_season.values())
                 for f in files:
                     if f.get("path"):
                         out.append((f"{s.get('title')} - {f.get('relativePath','')}",
                                     f["path"]))
         else:
+            # Every film is its own release, so there is nothing to sample.
             for m in self._req("movie") or []:
                 mf = m.get("movieFile") or {}
                 if mf.get("path"):

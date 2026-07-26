@@ -22,6 +22,32 @@ function humanDuration(sec) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+async function loadEstimate(scope) {
+  const box = document.querySelector('#settings-lib .estimate');
+  if (!box) return;
+  try {
+    const e = await api(`/api/estimate?scope=${encodeURIComponent(scope || '')}`);
+    const per = e.seconds_per_file
+      ? `${humanDuration(e.seconds_per_file)} per file`
+      : 'no measured pace yet';
+    const basis = e.pace_is_measured
+      ? 'measured on this machine'
+      : 'a rough guess until it has run once';
+    if (!e.remaining) {
+      box.textContent = `All ${e.total} files in this scope have been checked.`;
+      return;
+    }
+    const passes = Math.ceil(e.remaining / Math.max(1, e.batch));
+    box.textContent =
+      `${e.remaining} of ${e.total} still to check — about `
+      + `${humanDuration(e.estimate_seconds)} of work at ${per} (${basis}). `
+      + `At ${e.batch} per ${e.interval} sweep that is ${passes} sweep`
+      + `${passes === 1 ? '' : 's'}.`;
+  } catch (err) {
+    box.textContent = `Could not estimate: ${err.message}`;
+  }
+}
+
 async function loadLogs() {
   const out = $('#log-out');
   const level = $('#log-filter').value;
@@ -265,7 +291,13 @@ function paintScan(s) {
     pill.classList.add('busy');
     $('#progress').hidden = false;
     $('#bar-fill').style.width = sc.total ? `${(sc.done / sc.total) * 100}%` : '5%';
-    $('#progress-text').textContent = sc.current ? `Listening to: ${sc.current}` : 'Working...';
+    const bits = [];
+    if (sc.current) bits.push(`Listening to: ${sc.current}`);
+    if (sc.eta_seconds != null) {
+      bits.push(`about ${humanDuration(sc.eta_seconds)} left`);
+      bits.push(`${humanDuration(sc.seconds_per_file)} per file`);
+    }
+    $('#progress-text').textContent = bits.join(' · ') || 'Working...';
     $('#btn-scan').disabled = true;
     $('#btn-stop').disabled = false;
   } else {
@@ -421,6 +453,13 @@ async function refresh() {
     st.SCAN_WINDOW_HOURS, 'int'));
 
   const lb = $('#settings-lib'); lb.textContent = '';
+  lb.appendChild(el('div', 'estimate', 'Working out how long this would take...'));
+  loadEstimate(st.LIBRARY_SCAN_SCOPE);
+  lb.appendChild(settingRow('LIBRARY_SCAN_SCOPE', 'How thoroughly',
+    'Audio description belongs to a release, and a season is normally one release, so checking one episode per season finds it for a fraction of the work. Be aware a season pack can be mixed: the release that prompted this tool had narration on only 3 of its 6 episodes, so a sample can clear a season that is partly affected.',
+    st.LIBRARY_SCAN_SCOPE, 'choice',
+    [['sample', 'One episode per season, and every film'],
+     ['everything', 'Every single file']]));
   lb.appendChild(settingRow('LIBRARY_SCAN_ENABLED', 'Sweep the existing library',
     'Off by default. Turn it on for a while after installing, then off again once it has been through everything.',
     st.LIBRARY_SCAN_ENABLED, 'bool'));

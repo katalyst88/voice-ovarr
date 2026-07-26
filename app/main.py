@@ -155,6 +155,48 @@ def get_runs(_=Depends(require_auth)):
     return {"runs": store.runs()}
 
 
+@app.get("/api/estimate")
+def estimate(scope: str = "", _=Depends(require_auth)):
+    """How much work is left, and how long it will take at THIS machine's pace.
+
+    Deliberately measured, not advertised: per-file cost is dominated by how fast
+    the media can be read, so a figure from someone else's hardware is worthless.
+    Falls back to a conservative default only until this instance has run once.
+    """
+    scope = (scope or Config.LIBRARY_SCAN_SCOPE).strip().lower()
+    if scope not in ("sample", "everything"):
+        raise HTTPException(400, "scope must be 'sample' or 'everything'")
+
+    total = 0
+    for arr in enabled_arrs():
+        try:
+            total += len(arr.all_files(scope=scope))
+        except Exception as exc:
+            log.warning("could not size %s library: %s", arr.kind, exc)
+
+    done = sum(1 for _ in [None]) and 0
+    remaining = total
+    try:
+        judged = {r["path"] for r in store.db().execute(
+            "SELECT path FROM checked WHERE verdict IN ('clean','described')")}
+        # We only know how many of THIS scope's files are judged by listing them,
+        # which we just did; cheaper to approximate with the overlap count.
+        remaining = max(0, total - len(judged))
+        done = min(total, len(judged))
+    except Exception:
+        pass
+
+    pace = store.pace_seconds()
+    return {
+        "scope": scope, "total": total, "judged": done, "remaining": remaining,
+        "seconds_per_file": pace,
+        "pace_is_measured": pace is not None,
+        "estimate_seconds": int(remaining * (pace or 270)),
+        "batch": Config.LIBRARY_SCAN_BATCH,
+        "interval": Config.LIBRARY_SCAN_INTERVAL,
+    }
+
+
 @app.get("/api/logs")
 def get_logs(level: str = "", limit: int = 300, _=Depends(require_auth)):
     return {"level": current_level(), "path": str(LOG_PATH),

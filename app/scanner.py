@@ -25,12 +25,26 @@ class Scanner:
         self.thread = None
         self.cancel = threading.Event()
         self.state = {"running": False, "mode": None, "done": 0, "total": 0,
-                      "current": "", "started": None, "last": None}
+                      "current": "", "started": None, "last": None,
+                      "started_ts": None}
 
     # --- status ------------------------------------------------------------
     def status(self):
         s = dict(self.state)
         s["can_start"] = not s["running"]
+        # Pace measured from THIS run, not an advertised figure. Per-file cost is
+        # dominated by how fast the media can be read, which varies hugely
+        # between a local disk and a network share, so the only trustworthy
+        # estimate is the one the machine is currently demonstrating.
+        s["seconds_per_file"] = None
+        s["eta_seconds"] = None
+        if s["running"] and s["done"] and s["started_ts"]:
+            elapsed = time.time() - s["started_ts"]
+            per = elapsed / s["done"]
+            s["seconds_per_file"] = round(per, 1)
+            if s["total"]:
+                s["eta_seconds"] = int(max(0, s["total"] - s["done"]) * per)
+        s.pop("started_ts", None)
         return s
 
     # --- control -----------------------------------------------------------
@@ -51,14 +65,14 @@ class Scanner:
         return True
 
     # --- work --------------------------------------------------------------
-    def _collect(self, mode, hours, limit):
+    def _collect(self, mode, hours, limit, scope="everything"):
         items = []
         for arr in enabled_arrs():
             try:
                 if mode == "recent":
                     pairs = arr.recent_imports(hours or Config.SCAN_WINDOW_HOURS)
                 else:
-                    pairs = arr.all_files(limit=limit)
+                    pairs = arr.all_files(limit=limit, scope=scope)
             except Exception as exc:
                 log.warning("%s listing failed: %s", arr.kind, exc)
                 continue
@@ -70,9 +84,10 @@ class Scanner:
         rid = store.start_run(mode)
         checked = flagged = unknown = 0
         self.state.update({"running": True, "mode": mode, "done": 0, "total": 0,
-                           "current": "collecting...", "started": _now()})
+                           "current": "collecting...", "started": _now(),
+                           "started_ts": time.time()})
         try:
-            items = self._collect(mode, hours, limit)
+            items = self._collect(mode, hours, limit, Config.LIBRARY_SCAN_SCOPE)
             # Skip anything already judged, unless explicitly retrying unknowns.
             todo = []
             for kind, title, arr_path in items:
@@ -141,7 +156,7 @@ class Scanner:
                             "NOT counted as clean", unknown)
         finally:
             self.state.update({"running": False, "current": "",
-                               "last": _now(), "mode": mode})
+                               "last": _now(), "mode": mode, "started_ts": None})
 
     # --- single file -------------------------------------------------------
     def probe_one(self, arr_path: str, title: str = "", kind: str = "tv"):

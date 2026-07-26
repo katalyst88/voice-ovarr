@@ -102,6 +102,12 @@ class Config:
     LIBRARY_SCAN_DAY = _i("LIBRARY_SCAN_DAY", 6)      # 0=Mon .. 6=Sun
     LIBRARY_SCAN_HOUR = _i("LIBRARY_SCAN_HOUR", 4)
     LIBRARY_SCAN_BATCH = _i("LIBRARY_SCAN_BATCH", 100)
+    # "sample"     - one episode per season, plus every film. Finds a bad
+    #                RELEASE, which is what audio description actually is.
+    # "everything" - every single file. Complete, but on a large library that is
+    #                weeks of work; see the estimate shown in the UI.
+    LIBRARY_SCAN_SCOPE = os.environ.get(
+        "LIBRARY_SCAN_SCOPE", "sample").strip().lower()
 
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").strip().upper()
 

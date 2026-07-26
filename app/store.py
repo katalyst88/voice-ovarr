@@ -189,6 +189,31 @@ def finish_run(rid, checked, flagged, unknown, note=""):
         db().commit()
 
 
+def pace_seconds():
+    """Median seconds per file across finished runs, or None if never run.
+
+    Median rather than mean: one run that stalled on an unreadable file would
+    drag an average badly and make every estimate pessimistic forever.
+    """
+    rows = db().execute(
+        "SELECT started, finished, checked FROM runs "
+        "WHERE finished IS NOT NULL AND checked > 0").fetchall()
+    paces = []
+    for r in rows:
+        try:
+            a = datetime.fromisoformat(r["started"])
+            b = datetime.fromisoformat(r["finished"])
+        except (TypeError, ValueError):
+            continue
+        secs = (b - a).total_seconds()
+        if secs > 0:
+            paces.append(secs / r["checked"])
+    if not paces:
+        return None
+    paces.sort()
+    return round(paces[len(paces) // 2], 1)
+
+
 def runs(limit=25):
     return [dict(r) for r in db().execute(
         "SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()]
@@ -206,7 +231,7 @@ _SETTABLE = {"WPM_GATE": float, "NARR_GATE": float, "NO_SUBS_RATE_GATE": float,
              "SCAN_WINDOW_HOURS": int,
              "LIBRARY_SCAN_ENABLED": bool, "LIBRARY_SCAN_INTERVAL": str,
              "LIBRARY_SCAN_DAY": int, "LIBRARY_SCAN_HOUR": int,
-             "LIBRARY_SCAN_BATCH": int,
+             "LIBRARY_SCAN_BATCH": int, "LIBRARY_SCAN_SCOPE": str,
              "LOG_LEVEL": str}
 
 _ALLOWED = {
@@ -214,6 +239,7 @@ _ALLOWED = {
     "SCAN_INTERVAL": ("hourly", "every6h", "daily"),
     "LIBRARY_SCAN_INTERVAL": ("daily", "weekly", "monthly"),
     "LOG_LEVEL": ("DEBUG", "INFO", "WARNING", "ERROR"),
+    "LIBRARY_SCAN_SCOPE": ("sample", "everything"),
 }
 
 
