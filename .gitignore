@@ -1,0 +1,11 @@
+config/
+screenshots/
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/

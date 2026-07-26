@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Voice Ovarr</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v={{v}}">
+</head>
+<body>
+
+<div id="gate" class="gate" hidden>
+  <form class="gate-card" id="gate-form">
+    <h1>Voice Ovarr</h1>
+    <p class="muted">This instance is protected. Enter the PIN to continue.</p>
+    <input type="password" id="pin" placeholder="PIN" autocomplete="current-password" required>
+    <button type="submit" class="btn primary">Unlock</button>
+    <p class="err" id="gate-err" hidden></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>Voice Ovarr</h1>
+      <p class="muted">Finds episodes narrated by an audio description track</p>
+    </div>
+  </div>
+  <div class="top-right">
+    <span id="mode-pill" class="pill" title="What this instance is allowed to do"></span>
+    <span id="scan-pill" class="pill">idle</span>
+    <span class="muted small" id="version"></span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="review" role="tab">Review</button>
+  <button class="tab" data-tab="scan" role="tab">Scan</button>
+  <button class="tab" data-tab="history" role="tab">History</button>
+  <button class="tab" data-tab="settings" role="tab">Settings</button>
+</nav>
+
+<main>
+  <!-- REVIEW -->
+  <section class="panel active" id="tab-review">
+    <div class="cards">
+      <div class="card stat"><span class="k" id="c-total">0</span><span class="l">files checked</span></div>
+      <div class="card stat"><span class="k bad" id="c-described">0</span><span class="l">narration found</span></div>
+      <div class="card stat"><span class="k" id="c-clean">0</span><span class="l">clean</span></div>
+      <div class="card stat"><span class="k warn" id="c-unknown">0</span><span class="l">could not check</span></div>
+    </div>
+
+    <div class="section-head">
+      <h2>Needs your decision</h2>
+      <span class="muted small">Detections with no subtitle track are never deleted automatically.</span>
+    </div>
+    <div id="pending"></div>
+
+    <div class="section-head">
+      <h2>Already handled</h2>
+    </div>
+    <div id="handled"></div>
+
+    <div id="unknown-box" hidden>
+      <div class="section-head"><h2>Could not be checked</h2></div>
+      <div class="card" id="unknown-reasons"></div>
+    </div>
+  </section>
+
+  <!-- SCAN -->
+  <section class="panel" id="tab-scan">
+    <div class="card">
+      <h2>Run a scan</h2>
+      <p class="muted">A scan only looks at files it has not judged before, so running it again is cheap.</p>
+      <div class="row">
+        <label>What to check
+          <select id="scan-mode">
+            <option value="recent">Recently imported</option>
+            <option value="library">Whole library</option>
+          </select>
+        </label>
+        <label id="hours-wrap">Going back (hours)
+          <input type="number" id="scan-hours" value="24" min="1" max="8760">
+        </label>
+        <label>Stop after (files, blank for all)
+          <input type="number" id="scan-limit" placeholder="all" min="1">
+        </label>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="btn-scan">Start scan</button>
+        <button class="btn" id="btn-stop" disabled>Stop</button>
+      </div>
+      <div class="progress" id="progress" hidden>
+        <div class="bar"><div class="fill" id="bar-fill"></div></div>
+        <p class="muted small" id="progress-text"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Check one file</h2>
+      <p class="muted">Paste the path exactly as Sonarr or Radarr reports it. Takes about a minute.</p>
+      <div class="row">
+        <input type="text" id="probe-path" placeholder="\\nas\media\TV\Show\Season 01\episode.mkv" style="flex:1">
+        <button class="btn" id="btn-probe">Check</button>
+      </div>
+      <pre id="probe-out" class="out" hidden></pre>
+    </div>
+
+    <div class="card">
+      <h2>Connections</h2>
+      <div id="arrs"></div>
+      <div id="pathmaps" class="muted small"></div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="panel" id="tab-history">
+    <div class="card">
+      <h2>Recent runs</h2>
+      <div id="runs-empty" class="empty" hidden>Nothing has run yet.</div>
+      <div class="table-wrap" id="runs-wrap" hidden>
+        <table class="tbl" id="runs-tbl">
+          <thead><tr>
+            <th>When</th><th>What</th><th class="num">Checked</th>
+            <th class="num">Narrated</th><th class="num">Unreadable</th>
+            <th>Took</th><th>Outcome</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head" style="margin:0 0 12px;">
+        <h2>Log</h2>
+        <div class="row" style="margin:0;">
+          <select id="log-filter" aria-label="Log level filter">
+            <option value="WARNING">Problems only</option>
+            <option value="INFO">Normal detail</option>
+            <option value="DEBUG">Everything</option>
+          </select>
+          <button class="btn" id="btn-logs">Refresh</button>
+        </div>
+      </div>
+      <p class="muted small" id="log-note"></p>
+      <pre class="out" id="log-out">Loading...</pre>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="panel" id="tab-settings">
+    <div class="card">
+      <h2>Detection</h2>
+      <p class="muted">
+        Two tests must both pass before a file is called narrated. Changing these
+        without re-checking known files is how you get false deletions.
+      </p>
+      <div id="settings-detect"></div>
+    </div>
+    <div class="card">
+      <h2>When it finds narration</h2>
+      <p class="muted">
+        A detection made without a subtitle track is always held for you, whatever
+        these say. That is the weaker test, and it is not allowed to delete on its own.
+      </p>
+      <div id="settings-act"></div>
+    </div>
+    <div class="card">
+      <h2>New content</h2>
+      <p class="muted">
+        Checks whatever Sonarr and Radarr have imported recently. This is the one
+        that matters day to day.
+      </p>
+      <div id="settings-sched"></div>
+    </div>
+    <div class="card">
+      <h2>Existing library</h2>
+      <p class="muted">
+        A slower sweep over everything you already have, for finding what arrived
+        before this was installed. It skips files it has already judged, so each
+        run picks up where the last left off.
+      </p>
+      <div id="settings-lib"></div>
+    </div>
+    <div class="card">
+      <h2>Logging</h2>
+      <div id="settings-log"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot muted small">
+  Voice Ovarr &middot; audio description sentinel &middot; <span id="foot-version"></span>
+</footer>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js?v={{v}}"></script>
+</body>
+</html>

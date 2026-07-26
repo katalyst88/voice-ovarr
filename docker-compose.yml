@@ -1,0 +1,42 @@
+services:
+  voice-ovarr:
+    image: ghcr.io/katalyst88/voice-ovarr:latest
+    # Or build it yourself:
+    # build: .
+    container_name: voice-ovarr
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    environment:
+      # --- your *arrs (at least one) ---------------------------------------
+      SONARR_URL: "http://sonarr:8989"
+      SONARR_API_KEY: "${SONARR_API_KEY}"
+      RADARR_URL: "http://radarr:7878"
+      RADARR_API_KEY: "${RADARR_API_KEY}"
+
+      # --- path translation -------------------------------------------------
+      # Sonarr/Radarr report paths as THEY see them; this container sees them
+      # somewhere else. Map one to the other, semicolon separated.
+      # If findings say "file not found", this is what is wrong.
+      PATH_MAPS: "/data/media=>/media"
+
+      # --- access -----------------------------------------------------------
+      # Leave unset on a LAN-only install. SET IT if this is reachable from the
+      # internet: the UI can delete media files.
+      # VOICEOVARR_PIN: "choose-something-long"
+
+      # --- behaviour --------------------------------------------------------
+      # manual = find and report, you press the button.
+      # auto   = delete the file and blocklist the release without asking.
+      # Start on manual and let it prove itself on your own library first.
+      ACTION_MODE: "manual"
+      SCHEDULE_ENABLED: "true"
+      SCAN_CRON_HOUR: "3"
+      SCAN_CRON_MINUTE: "45"
+      SCAN_WINDOW_HOURS: "24"
+      TZ: "UTC"
+    volumes:
+      - ./config:/config
+      # Read-write only because deletions are performed through the *arr API,
+      # not the filesystem — mount your media read-only if you prefer.
+      - /path/to/your/media:/media:ro
