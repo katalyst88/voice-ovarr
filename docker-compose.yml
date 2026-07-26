@@ -1,8 +1,9 @@
 services:
   voice-ovarr:
-    image: ghcr.io/katalyst88/voice-ovarr:latest
-    # Or build it yourself:
-    # build: .
+    # No prebuilt image is published yet, so build it from this repo:
+    #   git clone https://github.com/katalyst88/voice-ovarr && cd voice-ovarr
+    #   docker compose up -d --build
+    build: .
     container_name: voice-ovarr
     restart: unless-stopped
     ports:

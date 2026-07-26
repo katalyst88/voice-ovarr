@@ -80,10 +80,20 @@ replacement.
 
 ## Running it
 
+```bash
+git clone https://github.com/katalyst88/voice-ovarr
+cd voice-ovarr
+docker compose up -d --build
+```
+
+There is no prebuilt image yet, so it builds from source. First build takes a
+few minutes: it installs ffmpeg and bakes the speech model into the image so
+the container needs no network access afterwards.
+
 ```yaml
 services:
   voice-ovarr:
-    image: ghcr.io/katalyst88/voice-ovarr:latest
+    build: .
     container_name: voice-ovarr
     restart: unless-stopped
     ports: ["8099:8099"]
